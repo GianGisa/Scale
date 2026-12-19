@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pentatonica Trainer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Pentatonica Trainer</h1>
+  <p class="tagline">Pentatonica minore · box, gradi, note a orecchio · ascolta la tua chitarra</p>
+</header>
+
+<main>
+
+  <!-- ============ PALCO: cosa devo fare adesso ============ -->
+  <section class="panel stage" id="stage" data-kind="">
+    <div class="stage-top">
+      <span id="stageKey"></span>
+      <span class="heard">Senti: <b id="heard">–</b></span>
+    </div>
+
+    <div class="kicker" id="kicker">Pronto</div>
+    <div class="big" id="big">–</div>
+    <div class="sub" id="sub">Scegli la tonalità e premi Avvia</div>
+
+    <div class="chips" id="chips"></div>
+
+    <div class="timer" id="timerWrap">
+      <div class="timer-track"><div class="timer-bar" id="timerBar"></div></div>
+      <span class="timer-text" id="timerText"></span>
+    </div>
+
+    <div class="fretboard" id="fretboard"></div>
+
+    <div class="level"><i id="level"></i></div>
+    <div class="err" id="err"></div>
+    <button id="replayBtn" class="ghost wide" hidden>Riascolta (tasto R)</button>
+    <button id="startBtn" class="primary">Avvia</button>
+  </section>
+
+  <!-- ============ IMPOSTAZIONI ============ -->
+  <section class="panel" id="settings">
+    <h2>Impostazioni</h2>
+    <fieldset id="settingsSet">
+
+      <div class="row">
+        <label for="key">Tonalità (minore)</label>
+        <select id="key"></select>
+      </div>
+
+      <div class="row">
+        <label>Modalità</label>
+        <div class="seg">
+          <input type="radio" name="mode" id="modeBox" value="box" checked><label for="modeBox">Percorso nei box</label>
+          <input type="radio" name="mode" id="modeDeg" value="degrees"><label for="modeDeg">Gradi a tempo</label>
+          <input type="radio" name="mode" id="modeFind" value="find"><label for="modeFind">Trova la nota</label>
+          <input type="radio" name="mode" id="modeEar" value="ear"><label for="modeEar">A orecchio</label>
+        </div>
+      </div>
+
+      <!-- Modalità 1: box -->
+      <div class="cfg" id="cfgBox">
+        <div class="row"><label for="boxSeconds">Secondi per ogni box</label>
+          <input type="number" id="boxSeconds" value="30" min="5" max="300" step="5"></div>
+        <div class="row"><label for="boxOrder">Ordine dei box</label>
+          <select id="boxOrder">
+            <option value="seq">1 → 2 → 3 → 4 → 5 (poi ricomincia)</option>
+            <option value="pingpong">Avanti e indietro (1…5…1)</option>
+            <option value="random">Casuale</option>
+          </select></div>
+        <div class="row"><label for="challengeFreq">Sfida “torna alla fondamentale”</label>
+          <select id="challengeFreq">
+            <option value="0">Mai</option>
+            <option value="0.3" selected>Ogni tanto</option>
+            <option value="0.6">Spesso</option>
+            <option value="1">Ad ogni box</option>
+          </select></div>
+        <div class="row"><label for="challengeSeconds">Tempo per la sfida (s)</label>
+          <input type="number" id="challengeSeconds" value="6" min="2" max="30"></div>
+      </div>
+
+      <!-- Modalità 2: gradi -->
+      <div class="cfg" id="cfgDeg" hidden>
+        <p class="hint">Ti dico i gradi (es. “3° · 5° · 1°”) e li suoni di fila entro il tempo.</p>
+        <div class="row"><label for="degLength">Note da suonare di fila</label>
+          <select id="degLength">
+            <option value="1">1 (facile)</option>
+            <option value="2">2</option>
+            <option value="3" selected>3</option>
+            <option value="4">4 (difficile)</option>
+          </select></div>
+        <div class="row"><label for="degPerNote">Secondi per nota</label>
+          <input type="number" id="degPerNote" value="4" min="1" max="20" step="0.5"></div>
+        <div class="row"><label for="degBox">Box di riferimento</label>
+          <select id="degBox">
+            <option value="none">Nessuno (tutto il manico)</option>
+            <option value="random">Casuale ad ogni round</option>
+            <option value="0">Box 1</option><option value="1">Box 2</option><option value="2">Box 3</option>
+            <option value="3">Box 4</option><option value="4">Box 5</option>
+          </select></div>
+        <div class="row check"><input type="checkbox" id="degNames" checked><label for="degNames">Mostra il nome della nota (togli la spunta per più difficoltà)</label></div>
+      </div>
+
+      <!-- Modalità 3: trova la nota -->
+      <div class="cfg" id="cfgFind" hidden>
+        <p class="hint">Ti dico una nota (es. “SOL”) e un box: la devi trovare e suonare. A fine round vedi dov’era.</p>
+        <div class="row"><label for="findLength">Note da trovare di fila</label>
+          <select id="findLength">
+            <option value="1" selected>1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+          </select></div>
+        <div class="row"><label for="findPerNote">Secondi per nota</label>
+          <input type="number" id="findPerNote" value="8" min="2" max="30" step="1"></div>
+        <div class="row"><label for="findBox">Box</label>
+          <select id="findBox">
+            <option value="random" selected>Casuale ad ogni round</option>
+            <option value="none">Nessuno (tutto il manico)</option>
+            <option value="0">Box 1</option><option value="1">Box 2</option><option value="2">Box 3</option>
+            <option value="3">Box 4</option><option value="4">Box 5</option>
+          </select></div>
+        <div class="row check"><input type="checkbox" id="findShowBox"><label for="findShowBox">Mostra il diagramma del box durante il round (più facile)</label></div>
+        <div class="row check"><input type="checkbox" id="findShowDeg"><label for="findShowDeg">Mostra anche il grado (1°, ♭3°…)</label></div>
+      </div>
+
+      <!-- Modalità 4: a orecchio -->
+      <div class="cfg" id="cfgEar" hidden>
+        <p class="hint">Il programma suona una o più note: tu le ripeti sulla chitarra, ad orecchio. Il nome della nota si scopre solo alla fine.</p>
+        <div class="row"><label for="earLength">Note da ripetere</label>
+          <select id="earLength">
+            <option value="1" selected>1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+          </select></div>
+        <div class="row"><label for="earPerNote">Secondi per nota</label>
+          <input type="number" id="earPerNote" value="8" min="2" max="30" step="1"></div>
+        <div class="row"><label for="earRef">Fondamentale di riferimento</label>
+          <select id="earRef">
+            <option value="each" selected>Prima di ogni round</option>
+            <option value="first">Solo al primo round (poi con “Riascolta”)</option>
+            <option value="none">Mai (difficile)</option>
+          </select></div>
+        <div class="row"><label for="earPool">Gradi possibili</label>
+          <select id="earPool">
+            <option value="all" selected>Tutti e 5 (1, ♭3, 4, 5, ♭7)</option>
+            <option value="easy">Solo 1, 4, 5 (facile)</option>
+          </select></div>
+      </div>
+
+      <hr>
+      <h3>Audio</h3>
+      <div class="row check"><input type="checkbox" id="voice" checked><label for="voice">Voce che annuncia i comandi</label></div>
+      <div class="row"><label for="voiceName">Voce</label>
+        <select id="voiceName"><option value="">Automatica (italiano)</option></select></div>
+      <div class="row"><label for="voiceVol">Volume voce</label>
+        <input type="range" id="voiceVol" min="0.2" max="1" step="0.05" value="1"></div>
+      <div class="row"><label for="voiceRate">Velocità voce</label>
+        <input type="range" id="voiceRate" min="0.7" max="1.4" step="0.05" value="1"></div>
+      <div class="row"><label for="sfxVol">Volume suoni e note</label>
+        <input type="range" id="sfxVol" min="0.5" max="3" step="0.1" value="1.5"></div>
+      <div class="row"><span></span><button id="voiceTest" class="ghost" type="button">Prova la voce</button></div>
+      <p class="hint">Il volume della voce arriva al massimo al 100%: se serve di più, alza il volume del Mac. Su Mac puoi scaricare voci italiane più naturali dalle impostazioni di sistema (Accessibilità, Contenuto parlato).</p>
+
+      <hr>
+      <h3>Ascolto</h3>
+      <div class="row"><label for="tol">Tolleranza intonazione</label>
+        <select id="tol">
+          <option value="25">Stretta (±25 cent)</option>
+          <option value="40" selected>Normale (±40 cent)</option>
+          <option value="50">Larga (nota più vicina)</option>
+        </select></div>
+      <div class="row check"><input type="checkbox" id="strict"><label for="strict">Controlla anche l’ottava nel box (sperimentale: la nota deve essere proprio una di quelle del box)</label></div>
+      <div class="row"><label for="dev">Ingresso audio</label>
+        <select id="dev"><option value="">Predefinito</option></select></div>
+    </fieldset>
+
+    <div class="boxes-explore">
+      <span>Esplora i box:</span>
+      <div id="boxbtns"></div>
+    </div>
+  </section>
+
+  <!-- ============ STATISTICHE ============ -->
+  <section class="panel" id="statsPanel">
+    <h2 id="statsTitle">Statistiche</h2>
+    <div class="stats">
+      <div><b id="stHits">0</b><span>Round riusciti</span></div>
+      <div><b id="stMiss">0</b><span>Mancati</span></div>
+      <div><b id="stAvg">–</b><span>Tempo medio</span></div>
+      <div><b id="stStreak">0</b><span>Serie</span></div>
+      <div><b id="stBest">0</b><span>Record serie</span></div>
+      <div><b id="stStray">0</b><span>Note fuori</span></div>
+    </div>
+
+    <table id="degTable">
+      <thead><tr><th>Grado</th><th>Riuscite</th><th>%</th><th>Tempo medio</th></tr></thead>
+      <tbody id="degBody"></tbody>
+    </table>
+    <p class="hint" id="degNote"></p>
+
+    <button id="resetStats" class="ghost">Azzera le statistiche di questa modalità</button>
+  </section>
+
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
