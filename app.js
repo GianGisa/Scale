@@ -5,16 +5,19 @@
 
    Sezioni:
      1. Configurazione
-     2. Teoria musicale (note, gradi, box della pentatonica minore)
+     2. Teoria musicale (scale, gradi, box e posizioni)
      3. Rilevamento dell'altezza (algoritmo YIN)
      ---- sopra: codice "puro", senza pagina web ----
      4. Microfono (ascolto, riconoscimento delle note, suoni)
      5. Voce
      6. Interfaccia (UI)
-     7. Statistiche (salvate nel browser, per modalità e per grado)
+     7. Statistiche (salvate nel browser, per modalità, scala e grado)
      8. Modalità di gioco  <-- per aggiungere un esercizio nuovo, copia una
                                modalità e registrala in MODES
      9. Sessione e impostazioni
+
+   Per aggiungere una scala: copia una voce di SCALES (sezione 2) e
+   aggiungila al menu "scale" in index.html.
    ===================================================================== */
 
 
@@ -23,7 +26,7 @@
    ===================================================================== */
 const CONFIG = {
   a4: 440,               // frequenza del La centrale
-  minRms: 0.008,         // sotto questo volume = silenzio
+  minRms: 0.008,         // sotto questo volume = silenzio (impostabile con "Sensibilità")
   analysisMs: 40,        // ogni quanto analizzo l'audio
   stableFrames: 3,       // analisi consecutive uguali per accettare una nota
   silenceMs: 180,        // silenzio che "azzera" la nota corrente
@@ -39,21 +42,56 @@ const CONFIG = {
    ===================================================================== */
 const NOTE_NAMES = ['Do', 'Do♯', 'Re', 'Re♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
 
-// Gradi della pentatonica minore (semitoni dalla fondamentale)
-const DEGREES = [
-  { label: '1',  semis: 0,  spoken: 'primo'   },
-  { label: '♭3', semis: 3,  spoken: 'terzo'   },
-  { label: '4',  semis: 5,  spoken: 'quarto'  },
-  { label: '5',  semis: 7,  spoken: 'quinto'  },
-  { label: '♭7', semis: 10, spoken: 'settimo' },
-];
-
 const OPEN_STRINGS  = [40, 45, 50, 55, 59, 64];          // note MIDI delle corde a vuoto: 6ª … 1ª
 const STRING_LABELS = ['Mi', 'La', 'Re', 'Sol', 'Si', 'Mi'];
-const BOX_SPOKEN    = ['uno', 'due', 'tre', 'quattro', 'cinque'];
+const BOX_SPOKEN    = ['uno', 'due', 'tre', 'quattro', 'cinque', 'sei', 'sette'];
 
-// I 5 box: per ogni corda (6ª … 1ª) i due tasti, come distanza dal tasto
-// della fondamentale sulla 6ª corda. Box 1 = fondamentale sulla 6ª corda.
+const D = (label, semis, spoken) => ({ label, semis, spoken });
+
+// Come si chiamano i "pezzi" di manico: nelle pentatoniche i box, nelle scale le posizioni
+const UNIT_BOX = { one: 'box',       cap: 'Box',       big: 'BOX',       inn: 'nel box',        vai: 'Vai al',   spoken: 'Box',       plural: 'i box' };
+const UNIT_POS = { one: 'posizione', cap: 'Posizione', big: 'POSIZIONE', inn: 'nella posizione', vai: 'Vai alla', spoken: 'Posizione', plural: 'le posizioni' };
+
+const SCALES = {
+  minpent: {
+    id: 'minpent', name: 'Pentatonica minore', quality: 'minore', kind: 'pent',
+    relMinor: 0, boxes: 5, unit: UNIT_BOX, easy: [0, 2, 3],           // facile: 1, 4, 5
+    degrees: [D('1', 0, 'primo'), D('♭3', 3, 'terzo bemolle'), D('4', 5, 'quarto'), D('5', 7, 'quinto'), D('♭7', 10, 'settimo bemolle')],
+  },
+  majpent: {
+    id: 'majpent', name: 'Pentatonica maggiore', quality: 'maggiore', kind: 'pent',
+    relMinor: 9, boxes: 5, unit: UNIT_BOX, easy: [0, 2, 3],           // facile: 1, 3, 5
+    degrees: [D('1', 0, 'primo'), D('2', 2, 'secondo'), D('3', 4, 'terzo'), D('5', 7, 'quinto'), D('6', 9, 'sesto')],
+  },
+  major: {
+    id: 'major', name: 'Scala maggiore', quality: 'maggiore', kind: 'full',
+    boxes: 7, unit: UNIT_POS, easy: [0, 2, 4],                         // facile: 1, 3, 5
+    degrees: [D('1', 0, 'primo'), D('2', 2, 'secondo'), D('3', 4, 'terzo'), D('4', 5, 'quarto'),
+              D('5', 7, 'quinto'), D('6', 9, 'sesto'), D('7', 11, 'settimo')],
+  },
+  minor: {
+    id: 'minor', name: 'Scala minore naturale', quality: 'minore', kind: 'full',
+    boxes: 7, unit: UNIT_POS, easy: [0, 2, 4],                         // facile: 1, ♭3, 5
+    degrees: [D('1', 0, 'primo'), D('2', 2, 'secondo'), D('♭3', 3, 'terzo bemolle'), D('4', 5, 'quarto'),
+              D('5', 7, 'quinto'), D('♭6', 8, 'sesto bemolle'), D('♭7', 10, 'settimo bemolle')],
+  },
+};
+
+// Scala attualmente in uso (si cambia con setScale)
+let SCALE = SCALES.minpent;
+let DEGREES = SCALE.degrees;
+function setScale(id) { SCALE = SCALES[id] || SCALES.minpent; DEGREES = SCALE.degrees; }
+
+function midiToFreq(m) { return CONFIG.a4 * Math.pow(2, (m - 69) / 12); }
+function pcOf(m) { return ((m % 12) + 12) % 12; }
+function spokenNote(pc) { return NOTE_NAMES[pc].replace('♯', ' diesis'); }
+function degIdx(pc, rootPc, scale) { return scale.degrees.findIndex(d => d.semis === (pc - rootPc + 12) % 12); }
+
+/* ----- Pentatoniche: 5 box -----
+   Per ogni corda (6ª … 1ª) i due tasti, come distanza dal tasto della
+   fondamentale della pentatonica minore sulla 6ª corda.
+   La pentatonica maggiore usa gli stessi 5 disegni della sua relativa minore
+   (Do maggiore = La minore), numerati allo stesso modo. */
 const BOX_OFFSETS = [
   [[0, 3],   [0, 2],   [0, 2],  [0, 2],  [0, 3],   [0, 3]],    // box 1
   [[3, 5],   [2, 5],   [2, 5],  [2, 4],  [3, 5],   [3, 5]],    // box 2
@@ -62,41 +100,72 @@ const BOX_OFFSETS = [
   [[10, 12], [10, 12], [9, 12], [9, 12], [10, 12], [10, 12]],  // box 5
 ];
 
-function midiToFreq(m) { return CONFIG.a4 * Math.pow(2, (m - 69) / 12); }
-function pcOf(m) { return ((m % 12) + 12) % 12; }
-function spokenNote(pc) { return NOTE_NAMES[pc].replace('♯', ' diesis'); }
-
-// Tutte le note di un box: { string (0 = 6ª … 5 = 1ª), fret, pc, deg (indice in DEGREES) }
-function boxNotes(rootPc, boxIdx) {
-  const r = (rootPc - 4 + 12) % 12;                // tasto della fondamentale sulla 6ª corda
+function pentBox(rootPc, boxIdx, scale) {
+  const base = (rootPc + scale.relMinor) % 12;     // fondamentale della minore relativa
+  const r = (base - 4 + 12) % 12;                  // il suo tasto sulla 6ª corda
   const maxOff = Math.max(...BOX_OFFSETS[boxIdx].flat());
   const shift = (r + maxOff > CONFIG.maxFret) ? -12 : 0;
   const out = [];
   BOX_OFFSETS[boxIdx].forEach((offs, s) => offs.forEach(o => {
     const fret = r + o + shift;
     const pc = pcOf(OPEN_STRINGS[s] + fret);
-    const deg = DEGREES.findIndex(d => d.semis === (pc - rootPc + 12) % 12);
-    out.push({ string: s, fret, pc, deg });
+    out.push({ string: s, fret, pc, deg: degIdx(pc, rootPc, scale) });
   }));
   return out;
 }
 
-function boxRange(rootPc, boxIdx) {
-  const f = boxNotes(rootPc, boxIdx).map(n => n.fret);
+/* ----- Scale complete: 7 posizioni, 3 note per corda -----
+   La posizione k parte dal grado k+1 sulla 6ª corda; su ogni corda si
+   prendono 3 note consecutive della scala, e la corda dopo riparte dalla
+   nota successiva. */
+function fullBox(rootPc, k, scale) {
+  const semis = scale.degrees.map(d => d.semis), n = semis.length;
+  const startPc = (rootPc + semis[k]) % 12;
+  let f0 = 0; while (pcOf(OPEN_STRINGS[0] + f0) !== startPc) f0++;
+  const base = OPEN_STRINGS[0] + f0 - semis[k];
+  const midiAt = i => base + 12 * Math.floor(i / n) + semis[i % n];
+  const out = []; let i = k;
+  for (let s = 0; s < 6; s++) {
+    for (let j = 0; j < 3; j++, i++) {
+      const m = midiAt(i);
+      out.push({ string: s, fret: m - OPEN_STRINGS[s], pc: pcOf(m), deg: i % n });
+    }
+  }
+  const frets = out.map(o => o.fret);
+  if (Math.max(...frets) > CONFIG.maxFret && Math.min(...frets) >= 12) out.forEach(o => { o.fret -= 12; });
+  return out;
+}
+
+// Tutte le note di un box/posizione: { string (0 = 6ª … 5 = 1ª), fret, pc, deg (indice in DEGREES) }
+function boxNotes(rootPc, boxIdx, scale = SCALE) {
+  return scale.kind === 'pent' ? pentBox(rootPc, boxIdx, scale) : fullBox(rootPc, boxIdx, scale);
+}
+
+function boxRange(rootPc, boxIdx, scale = SCALE) {
+  const f = boxNotes(rootPc, boxIdx, scale).map(n => n.fret);
   return [Math.min(...f), Math.max(...f)];
 }
 
 // Altezze (MIDI) davvero presenti in un box: serve al controllo dell'ottava
-function boxMidis(rootPc, boxIdx) {
-  return new Set(boxNotes(rootPc, boxIdx).map(n => OPEN_STRINGS[n.string] + n.fret));
+function boxMidis(rootPc, boxIdx, scale = SCALE) {
+  return new Set(boxNotes(rootPc, boxIdx, scale).map(n => OPEN_STRINGS[n.string] + n.fret));
 }
 
-// Frequenze della fondamentale nel registro della chitarra (E2 … E5)
-function rootFreqs(rootPc) {
+// Frequenze di una nota nel registro della chitarra (E2 … E5)
+function noteFreqs(pc) {
   const out = [];
-  for (let m = 40; m <= 76; m++) if (pcOf(m) === rootPc) out.push(midiToFreq(m));
+  for (let m = 40; m <= 76; m++) if (pcOf(m) === pc) out.push(midiToFreq(m));
   return out;
 }
+
+
+// Dove si trova una nota dentro un box: corda (6…1), tasto e frequenza reale
+function noteSpots(rootPc, boxIdx, pc) {
+  return boxNotes(rootPc, boxIdx).filter(n => n.pc === pc).map(n => ({
+    string: 6 - n.string, fret: n.fret, hz: midiToFreq(OPEN_STRINGS[n.string] + n.fret),
+  }));
+}
+function spotText(s) { return `${s.string}ª corda ${s.fret === 0 ? 'a vuoto' : 'tasto ' + s.fret}: ${s.hz.toFixed(1)} Hz`; }
 
 
 /* =====================================================================
@@ -330,6 +399,8 @@ const Voice = {
   cancel() { this.gen++; if ('speechSynthesis' in window) speechSynthesis.cancel(); Mic.deaf = false; },
 };
 
+const boxSay = i => SCALE.unit.spoken + ' ' + BOX_SPOKEN[i];
+
 
 /* =====================================================================
    6. INTERFACCIA
@@ -375,6 +446,28 @@ const UI = {
       ? `${NOTE_NAMES[pcOf(info.midi)]} · ${info.f.toFixed(1)} Hz`
       : '–';
   },
+  // Accordatore: nota, Hz, scostamento in cent. info null = silenzio.
+  tunerHist: [],
+  tuner(info) {
+    if ($('tuner').hidden) return;
+    const note = $('tunerNote'), needle = $('tunerNeedle');
+    if (!info) {
+      this.tunerHist = [];
+      note.textContent = '–'; note.style.color = '';
+      $('tunerInfo').textContent = Session.running ? 'Suona una corda' : 'Premi Avvia e suona una corda';
+      needle.style.left = '50%'; needle.style.background = '';
+      return;
+    }
+    const h = this.tunerHist; h.push(info.f); if (h.length > 5) h.shift();
+    const f = [...h].sort((a, b) => a - b)[h.length >> 1];     // mediana: ago meno nervoso
+    const midiF = 69 + 12 * Math.log2(f / CONFIG.a4), midi = Math.round(midiF), cents = (midiF - midi) * 100;
+    const col = Math.abs(cents) < 5 ? 'var(--ok)' : Math.abs(cents) < 15 ? 'var(--warn)' : 'var(--bad)';
+    note.textContent = NOTE_NAMES[pcOf(midi)] + (Math.floor(midi / 12) - 1);
+    note.style.color = col; needle.style.background = col;
+    needle.style.left = (50 + Math.max(-50, Math.min(50, cents))) + '%';
+    $('tunerInfo').textContent = `${f.toFixed(1)} Hz · ${cents > 0 ? '+' : ''}${cents.toFixed(0)} cent (giusta: ${midiToFreq(midi).toFixed(1)} Hz)`;
+  },
+
   level(rms) { $('level').style.width = Math.min(100, rms * 600) + '%'; },
 
   // Diagramma del manico con il box.
@@ -399,7 +492,7 @@ const UI = {
     const cw = (W - left - right) / n;
     const X = f => left + (f - lo + 0.5) * cw;
     const Y = s => top + (5 - s) * sp;          // 1ª corda in alto
-    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Box ${boxIdx + 1}">`;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${SCALE.unit.cap} ${boxIdx + 1}">`;
     svg += `<rect class="fb-board" x="${left}" y="${top - 12}" width="${W - left - right}" height="${5 * sp + 24}" rx="6"/>`;
     // segnatasti
     [3, 5, 7, 9, 12, 15, 17, 19, 21].forEach(f => {
@@ -428,15 +521,17 @@ const UI = {
     // numeri dei tasti
     for (let f = lo; f <= hi; f++) svg += `<text class="fb-num" x="${X(f)}" y="${H - 8}">${f}</text>`;
     svg += '</svg>';
-    el.innerHTML = svg;
+    const roots = noteSpots(rootPc, boxIdx, rootPc).map(spotText).join(' · ');
+    el.innerHTML = svg + `<p class="fb-caption">Fondamentali (${NOTE_NAMES[rootPc]}) · ${roots}</p>`;
   },
 };
 
 
 /* =====================================================================
    7. STATISTICHE
-   Salvate nel browser. Per ogni modalità: round riusciti/mancati, tempi,
-   record. Per le modalità sui gradi anche i risultati per singolo grado.
+   Salvate nel browser. Chiave = modalità:scala (es. "degrees:minpent").
+   Per ogni chiave: round riusciti/mancati, tempi, record, e i risultati
+   per singolo grado.
    ===================================================================== */
 const MODE_LABELS = {
   box: 'Percorso nei box', degrees: 'Gradi a tempo', find: 'Trova la nota', ear: 'Allenamento a orecchio',
@@ -449,57 +544,61 @@ const Stats = {
 
   load() {
     try { const d = JSON.parse(localStorage.getItem(this.KEY)); if (d && d.modes && d.deg) this.data = d; } catch (e) {}
+    // vecchie statistiche (senza scala) = pentatonica minore
+    ['modes', 'deg'].forEach(part => Object.keys(this.data[part]).forEach(k => {
+      if (!k.includes(':')) { this.data[part][k + ':minpent'] = this.data[part][k]; delete this.data[part][k]; }
+    }));
     this.render();
   },
   save() { try { localStorage.setItem(this.KEY, JSON.stringify(this.data)); } catch (e) {} },
 
-  cur() { return (Session.running && Session.S) ? Session.S.mode : document.querySelector('input[name=mode]:checked').value; },
-  m(mode) { return this.data.modes[mode] || (this.data.modes[mode] = { hits: 0, misses: 0, stray: 0, tsum: 0, tn: 0, best: 0 }); },
-  d(mode, deg) {
-    const o = this.data.deg[mode] || (this.data.deg[mode] = {});
+  key() {
+    const running = Session.running && Session.S;
+    return (running ? Session.S.mode : document.querySelector('input[name=mode]:checked').value) + ':' +
+           (running ? Session.S.scale : $('scale').value);
+  },
+  m(k) { return this.data.modes[k] || (this.data.modes[k] = { hits: 0, misses: 0, stray: 0, tsum: 0, tn: 0, best: 0 }); },
+  d(k, deg) {
+    const o = this.data.deg[k] || (this.data.deg[k] = {});
     return o[deg] || (o[deg] = { hits: 0, misses: 0, tsum: 0, tn: 0 });
   },
 
   // Esito di un round intero
   round(ok, sec = 0) {
-    const mode = this.cur(), m = this.m(mode);
+    const k = this.key(), m = this.m(k);
     if (ok) {
       m.hits++; m.tsum += sec; m.tn++;
-      this.streaks[mode] = (this.streaks[mode] || 0) + 1;
-      if (this.streaks[mode] > m.best) m.best = this.streaks[mode];
-    } else { m.misses++; this.streaks[mode] = 0; }
+      this.streaks[k] = (this.streaks[k] || 0) + 1;
+      if (this.streaks[k] > m.best) m.best = this.streaks[k];
+    } else { m.misses++; this.streaks[k] = 0; }
     this.save(); this.render();
   },
   // Esito di una singola nota (per grado)
   note(deg, ok, sec = 0) {
-    const d = this.d(this.cur(), deg);
+    const d = this.d(this.key(), deg);
     if (ok) { d.hits++; d.tsum += sec; d.tn++; } else d.misses++;
     this.save(); this.render();
   },
-  strayNote() { this.m(this.cur()).stray++; this.save(); this.render(); },
+  strayNote() { this.m(this.key()).stray++; this.save(); this.render(); },
 
-  reset(mode) {
-    delete this.data.modes[mode]; delete this.data.deg[mode]; this.streaks[mode] = 0;
+  reset(k) {
+    delete this.data.modes[k]; delete this.data.deg[k]; this.streaks[k] = 0;
     this.save(); this.render();
   },
 
   render() {
-    const mode = this.cur(), m = this.m(mode);
-    $('statsTitle').textContent = 'Statistiche · ' + MODE_LABELS[mode];
+    const k = this.key(), m = this.m(k), [mode, scaleId] = k.split(':'), sc = SCALES[scaleId];
+    $('statsTitle').textContent = `Statistiche · ${MODE_LABELS[mode]} · ${sc.name}`;
     $('stHits').textContent = m.hits;
     $('stMiss').textContent = m.misses;
-    $('stStreak').textContent = this.streaks[mode] || 0;
+    $('stStreak').textContent = this.streaks[k] || 0;
     $('stBest').textContent = m.best;
     $('stStray').textContent = m.stray;
     $('stAvg').textContent = m.tn ? (m.tsum / m.tn).toFixed(1) + ' s' : '–';
 
-    // tabella per grado (non per il percorso nei box)
-    const showTable = mode !== 'box';
-    $('degTable').hidden = !showTable;
-    $('degNote').hidden = !showTable;
-    if (!showTable) return;
-    const rows = DEGREES.map((dg, i) => {
-      const d = this.d(mode, i), tot = d.hits + d.misses;
+    // tabella per grado
+    const rows = sc.degrees.map((dg, i) => {
+      const d = this.d(k, i), tot = d.hits + d.misses;
       return { label: dg.label + '°', hits: d.hits, tot, pct: tot ? Math.round(d.hits / tot * 100) : null,
                avg: d.tn ? (d.tsum / d.tn).toFixed(1) + ' s' : '–' };
     });
@@ -530,7 +629,7 @@ function matches(n, pc, boxIdx = null) {
   return true;
 }
 
-/* ---------- Modalità 1: percorso nei box + sfida fondamentale ---------- */
+/* ---------- Modalità 1: percorso nei box + sfida sulle note ---------- */
 const BoxMode = {
   token: 0,
 
@@ -543,10 +642,13 @@ const BoxMode = {
 
   pickBox() {
     this.step++;
-    const order = this.S.box.order;
-    if (order === 'seq') return this.step % 5;
-    if (order === 'pingpong') return [0, 1, 2, 3, 4, 3, 2, 1][this.step % 8];
-    let b; do { b = rand(5); } while (b === this.lastBox);
+    const order = this.S.box.order, N = SCALE.boxes;
+    if (order === 'seq') return this.step % N;
+    if (order === 'pingpong') {
+      const path = []; for (let i = 0; i < N; i++) path.push(i); for (let i = N - 2; i >= 1; i--) path.push(i);
+      return path[this.step % path.length];
+    }
+    let b; do { b = rand(N); } while (b === this.lastBox);
     return b;
   },
 
@@ -555,25 +657,31 @@ const BoxMode = {
     this.elapsed = 0; this.dur = this.S.box.seconds;
     this.challengeAt = Math.random() < this.S.box.challengeP ? this.dur * (0.3 + Math.random() * 0.5) : null;
     this.showBox();
-    Voice.say('Box ' + BOX_SPOKEN[this.box]);
+    Voice.say(boxSay(this.box));
   },
 
   showBox() {
     const [a, b] = boxRange(this.S.keyPc, this.box);
-    UI.show({ kicker: 'Vai al', big: 'BOX ' + (this.box + 1), sub: `tasti ${a}–${b}` });
+    UI.show({ kicker: SCALE.unit.vai, big: SCALE.unit.big + ' ' + (this.box + 1), sub: `tasti ${a}–${b}` });
     UI.chips([]);
     UI.fretboard(this.S.keyPc, this.box);
   },
 
   startChallenge() {
-    const tok = this.token;
+    const tok = this.token, S = this.S;
     this.challengeAt = null;
-    this.challenge = { left: this.S.box.challengeSeconds, armed: false };
-    const root = NOTE_NAMES[this.S.keyPc];
-    const hz = rootFreqs(this.S.keyPc).map(f => f.toFixed(1)).join(' · ');
-    UI.show({ kicker: 'Torna sulla fondamentale', big: root.toUpperCase(), sub: hz + ' Hz (qualsiasi ottava)', kind: 'challenge' });
+    // solo la fondamentale, oppure un grado qualsiasi della scala
+    const deg = S.box.challengeTarget === 'any' ? rand(DEGREES.length) : 0;
+    const pc = (S.keyPc + DEGREES[deg].semis) % 12;
+    this.challenge = { left: S.box.challengeSeconds, armed: false, deg, pc };
+    const hz = [...new Set(noteSpots(S.keyPc, this.box, pc).map(s => s.hz.toFixed(1)))].join(' · ');
+    UI.show({
+      kicker: deg === 0 ? 'Torna sulla fondamentale' : `Suona il ${DEGREES[deg].label}° grado`,
+      big: NOTE_NAMES[pc].toUpperCase(), sub: `In questa zona: ${hz} Hz (vale qualsiasi ottava)`, kind: 'challenge',
+    });
     UI.hideTimer();
-    Voice.say('Fondamentale: ' + spokenNote(this.S.keyPc)).then(() => {
+    const say = deg === 0 ? 'Fondamentale: ' + spokenNote(pc) : DEGREES[deg].spoken + ': ' + spokenNote(pc);
+    Voice.say(say).then(() => {
       if (tok === this.token && this.challenge) this.challenge.armed = true;
     });
   },
@@ -590,7 +698,7 @@ const BoxMode = {
       if (!c.armed) return;
       c.left -= dt;
       UI.timer(c.left / this.S.box.challengeSeconds, Math.max(0, c.left).toFixed(1) + ' s');
-      if (c.left <= 0) { Stats.round(false); Mic.buzz(); this.endChallenge(false); }
+      if (c.left <= 0) { Stats.note(c.deg, false); Stats.round(false); Mic.buzz(); this.endChallenge(false); }
       return;
     }
     this.elapsed += dt;
@@ -602,8 +710,9 @@ const BoxMode = {
   onNote(n) {
     const c = this.challenge;
     if (!c || !c.armed) return;
-    if (matches(n, this.S.keyPc, this.box)) {
-      Stats.round(true, this.S.box.challengeSeconds - c.left);
+    if (matches(n, c.pc, this.box)) {
+      const t = this.S.box.challengeSeconds - c.left;
+      Stats.note(c.deg, true, t); Stats.round(true, t);
       Mic.ding();
       this.endChallenge(true);
     } else Stats.strayNote();
@@ -624,11 +733,11 @@ const SeqBase = {
   stop() { this.token++; },
 
   cfg() { return this.S[this.key]; },
-  pool() { return [0, 1, 2, 3, 4]; },
+  pool() { return DEGREES.map((_, i) => i); },
   resultPause() { return CONFIG.resultPauseMs / 1000; },
   reveal() {},
   targetPc(i) { return (this.S.keyPc + DEGREES[this.seq[i]].semis) % 12; },
-  pickBoxIdx(ref) { return (ref == null || ref === 'none') ? null : ref === 'random' ? rand(5) : +ref; },
+  pickBoxIdx(ref) { return (ref == null || ref === 'none') ? null : ref === 'random' ? rand(SCALE.boxes) : +ref; },
 
   newRound() {
     const tok = this.token, c = this.cfg(), pool = this.pool();
@@ -704,13 +813,13 @@ const DegreeMode = Object.assign(Object.create(SeqBase), {
   },
 
   present(tok) {
-    const S = this.S;
-    UI.show({ kicker: this.boxIdx == null ? 'Suona questi gradi' : `Suona questi gradi nel box ${this.boxIdx + 1}`, big: '', sub: '' });
+    const S = this.S, U = SCALE.unit;
+    UI.show({ kicker: this.boxIdx == null ? 'Suona questi gradi' : `Suona questi gradi ${U.inn} ${this.boxIdx + 1}`, big: '', sub: '' });
     this.renderChips();
     UI.fretboard(S.keyPc, this.boxIdx);
     UI.timer(1, this.total.toFixed(1) + ' s');
     const spoken = this.seq.map(d => DEGREES[d].spoken).join(', ');
-    const intro = this.boxIdx == null ? '' : 'Box ' + BOX_SPOKEN[this.boxIdx] + '. ';
+    const intro = this.boxIdx == null ? '' : boxSay(this.boxIdx) + '. ';
     Voice.say(intro + spoken).then(() => this.arm(tok));
   },
 });
@@ -729,13 +838,13 @@ const FindMode = Object.assign(Object.create(SeqBase), {
   },
 
   present(tok) {
-    const S = this.S, c = this.cfg();
-    UI.show({ kicker: this.boxIdx == null ? 'Trova la nota sul manico' : `Trova la nota nel box ${this.boxIdx + 1}`, big: '', sub: '' });
+    const S = this.S, c = this.cfg(), U = SCALE.unit;
+    UI.show({ kicker: this.boxIdx == null ? 'Trova la nota sul manico' : `Trova la nota ${U.inn} ${this.boxIdx + 1}`, big: '', sub: '' });
     this.renderChips();
     UI.fretboard(S.keyPc, this.boxIdx, this.fretOpts(!c.showBox));
     UI.timer(1, this.total.toFixed(1) + ' s');
     const names = this.seq.map(d => spokenNote((S.keyPc + DEGREES[d].semis) % 12)).join(', ');
-    const intro = this.boxIdx == null ? '' : 'Box ' + BOX_SPOKEN[this.boxIdx] + '. ';
+    const intro = this.boxIdx == null ? '' : boxSay(this.boxIdx) + '. ';
     Voice.say(intro + names).then(() => this.arm(tok));
   },
 
@@ -751,7 +860,7 @@ const EarMode = Object.assign(Object.create(SeqBase), {
   key: 'ear',
   playing: false,
   resultPause() { return CONFIG.revealPauseMs / 1000; },
-  pool() { return this.S.ear.pool === 'easy' ? [0, 2, 3] : [0, 1, 2, 3, 4]; },   // facile = 1, 4, 5
+  pool() { return this.S.ear.pool === 'easy' ? SCALE.easy : DEGREES.map((_, i) => i); },
 
   chipLabel(d, i) {
     if (i < this.idx || this.over) return { big: DEGREES[d].label + '°', small: NOTE_NAMES[(this.S.keyPc + DEGREES[d].semis) % 12] };
@@ -810,8 +919,10 @@ const Session = {
   async start() {
     const S = readSettings();
     $('err').style.display = 'none';
+    setScale(S.scale);
     Voice.configure();
     Mic.sfx = S.sfx;
+    CONFIG.minRms = S.sens;
     const res = await Mic.start($('dev').value);
     if (!res.ok) {
       $('err').textContent = 'Impossibile accedere all’ingresso audio (' + res.error + '). Controlla i permessi del browser e l’ingresso predefinito del sistema.';
@@ -820,10 +931,11 @@ const Session = {
     }
     refreshDevices();
     this.S = S; this.running = true;
-    Stats.streaks[S.mode] = 0; Stats.render();
+    Stats.streaks[S.mode + ':' + S.scale] = 0; Stats.render();
     Mic.onNote = n => this.mode && this.mode.onNote(n);
     Mic.onLevel = rms => UI.level(rms);
-    Mic.onPitch = info => UI.heard(info);
+    Mic.onPitch = info => { UI.heard(info); UI.tuner(info); };
+    UI.tuner(null);
     $('settingsSet').disabled = true;
     setBoxButtons(false);
     $('replayBtn').hidden = S.mode !== 'ear';
@@ -847,7 +959,7 @@ const Session = {
     setBoxButtons(true);
     $('replayBtn').hidden = true;
     $('startBtn').textContent = 'Avvia'; $('startBtn').classList.remove('stop');
-    UI.hideTimer(); UI.chips([]); UI.heard(null); UI.level(0);
+    UI.hideTimer(); UI.chips([]); UI.heard(null); UI.level(0); UI.tuner(null);
     UI.show({ kicker: 'Pronto', big: '–', sub: 'Scegli la tonalità e premi Avvia' });
     previewBox(0);
     Stats.render();
@@ -858,14 +970,17 @@ function readSettings() {
   const num = (id, lo, hi) => Math.min(hi, Math.max(lo, +$(id).value || lo));
   return {
     keyPc: +$('key').value,
+    scale: $('scale').value,
     mode: document.querySelector('input[name=mode]:checked').value,
     tol: +$('tol').value,
+    sens: +$('sens').value,
     strict: $('strict').checked,
     sfx: +$('sfxVol').value,
     box: {
       seconds: num('boxSeconds', 5, 300),
       order: $('boxOrder').value,
       challengeP: +$('challengeFreq').value,
+      challengeTarget: $('challengeTarget').value,
       challengeSeconds: num('challengeSeconds', 2, 30),
     },
     deg: {
@@ -895,8 +1010,8 @@ function previewBox(i) {
   const k = +$('key').value;
   const [a, b] = boxRange(k, i);
   UI.fretboard(k, i);
-  $('stageKey').innerHTML = `Tonalità: <b>${NOTE_NAMES[k]} minore</b>`;
-  if (!Session.running) UI.show({ kicker: `Box ${i + 1}`, big: '–', sub: `tasti ${a}–${b} · ${rootFreqs(k)[0].toFixed(1)} Hz la fondamentale più grave` });
+  $('stageKey').innerHTML = `Tonalità: <b>${NOTE_NAMES[k]} ${SCALE.quality}</b> · ${SCALE.name}`;
+  if (!Session.running) UI.show({ kicker: `${SCALE.unit.cap} ${i + 1}`, big: '–', sub: `tasti ${a}–${b}` });
 }
 function setBoxButtons(on) { document.querySelectorAll('#boxbtns button').forEach(b => b.disabled = !on); }
 
@@ -910,13 +1025,48 @@ async function refreshDevices() {
   } catch (e) {}
 }
 
+/* ----- tutto ciò che dipende dalla scala scelta ----- */
+function applyScale() {
+  setScale($('scale').value);
+  const U = SCALE.unit, N = SCALE.boxes;
+
+  // menu dei box/posizioni (mantengo la scelta se ancora valida)
+  [['degBox', 'none'], ['findBox', 'random']].forEach(([id, def]) => {
+    const sel = $(id), cur = sel.value;
+    sel.innerHTML = '<option value="none">Nessuno (tutto il manico)</option><option value="random">Casuale ad ogni round</option>';
+    for (let i = 0; i < N; i++) { const o = document.createElement('option'); o.value = String(i); o.textContent = `${U.cap} ${i + 1}`; sel.appendChild(o); }
+    sel.value = cur;
+    if (sel.value !== cur) sel.value = def;
+  });
+
+  // pulsanti "esplora"
+  $('boxbtns').innerHTML = '';
+  for (let i = 0; i < N; i++) {
+    const b = document.createElement('button');
+    b.textContent = `${U.cap} ${i + 1}`;
+    b.onclick = () => previewBox(i);
+    $('boxbtns').appendChild(b);
+  }
+
+  // testi
+  const labels = ids => ids.map(i => DEGREES[i].label).join(', ');
+  $('exploreLabel').textContent = `Esplora ${U.plural}:`;
+  $('lblBoxSeconds').textContent = `Secondi per ogni ${U.one}`;
+  $('optSeq').textContent = `1 → 2 → … → ${N} (poi ricomincia)`;
+  $('optPing').textContent = `Avanti e indietro (1…${N}…1)`;
+  $('lblDegBox').textContent = `${U.cap} di riferimento`;
+  $('lblFindBox').textContent = U.cap;
+  $('optEarAll').textContent = `Tutti i gradi (${labels(DEGREES.map((_, i) => i))})`;
+  $('optEarEasy').textContent = `Solo ${labels(SCALE.easy)} (facile)`;
+}
+
 /* ----- salvataggio impostazioni nel browser ----- */
-const SETTING_IDS = ['key', 'modeBox', 'modeDeg', 'modeFind', 'modeEar',
-  'boxSeconds', 'boxOrder', 'challengeFreq', 'challengeSeconds',
+const SETTING_IDS = ['key', 'scale', 'modeBox', 'modeDeg', 'modeFind', 'modeEar',
+  'boxSeconds', 'boxOrder', 'challengeFreq', 'challengeTarget', 'challengeSeconds',
   'degLength', 'degPerNote', 'degBox', 'degNames',
   'findLength', 'findPerNote', 'findBox', 'findShowBox', 'findShowDeg',
   'earLength', 'earPerNote', 'earRef', 'earPool',
-  'voice', 'voiceName', 'voiceVol', 'voiceRate', 'sfxVol', 'tol', 'strict'];
+  'voice', 'voiceName', 'voiceVol', 'voiceRate', 'sfxVol', 'tol', 'sens', 'strict', 'showBox', 'showTuner'];
 
 function saveSettings() {
   try {
@@ -928,12 +1078,14 @@ function saveSettings() {
 function loadSettings() {
   try {
     const o = JSON.parse(localStorage.getItem('pentaTrainer.settings') || '{}');
+    if (o.scale) $('scale').value = o.scale;
+    applyScale();                                   // prima la scala: crea le opzioni dei box
     SETTING_IDS.forEach(id => {
-      if (!(id in o) || id === 'voiceName') return;      // la voce si ripristina quando l'elenco è pronto
+      if (!(id in o) || id === 'voiceName') return; // la voce si ripristina quando l'elenco è pronto
       const e = $(id);
       if (e.type === 'checkbox' || e.type === 'radio') e.checked = o[id]; else e.value = o[id];
     });
-  } catch (e) {}
+  } catch (e) { applyScale(); }
 }
 
 function syncModeCfg() {
@@ -944,24 +1096,26 @@ function syncModeCfg() {
   $('cfgEar').hidden = m !== 'ear';
 }
 
+/* ----- mostra/nascondi manico e accordatore (anche durante l'esercizio) ----- */
+function syncVisibility() {
+  $('fretboard').hidden = !$('showBox').checked;
+  $('tuner').hidden = !$('showTuner').checked;
+  UI.tuner(null);
+}
+
 /* ----- avvio della pagina ----- */
 (function init() {
   NOTE_NAMES.forEach((n, i) => { const o = document.createElement('option'); o.value = i; o.textContent = n; $('key').appendChild(o); });
   $('key').value = 9;                       // La
-  for (let i = 0; i < 5; i++) {
-    const b = document.createElement('button');
-    b.textContent = 'Box ' + (i + 1);
-    b.onclick = () => previewBox(i);
-    $('boxbtns').appendChild(b);
-  }
   loadSettings();
   syncModeCfg();
   Voice.init(); Voice.configure(); Stats.load(); UI.hideTimer(); refreshDevices();
 
   document.querySelectorAll('#settings input, #settings select').forEach(e => e.addEventListener('change', () => {
+    if (e.id === 'scale') { applyScale(); }
     saveSettings(); syncModeCfg(); Voice.configure();
-    if (e.id === 'key' && !Session.running) previewBox(0);
-    if (e.name === 'mode') Stats.render();
+    if ((e.id === 'key' || e.id === 'scale') && !Session.running) previewBox(0);
+    if (e.name === 'mode' || e.id === 'scale') Stats.render();
   }));
   $('voiceTest').onclick = () => { Voice.configure(); Voice.say('Box tre. Fondamentale: ' + spokenNote(+$('key').value)); };
   $('startBtn').onclick = () => Session.running ? Session.stop() : Session.start();
@@ -969,6 +1123,8 @@ function syncModeCfg() {
   document.addEventListener('keydown', e => {
     if ((e.key === 'r' || e.key === 'R') && Session.running && Session.mode === EarMode) EarMode.replay();
   });
-  $('resetStats').onclick = () => Stats.reset(Stats.cur());
+  ['showBox', 'showTuner'].forEach(id => $(id).addEventListener('change', () => { saveSettings(); syncVisibility(); }));
+  syncVisibility();
+  $('resetStats').onclick = () => Stats.reset(Stats.key());
   previewBox(0);
 })();

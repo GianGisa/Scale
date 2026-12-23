@@ -9,7 +9,7 @@
 <body>
 <header>
   <h1>Pentatonica Trainer</h1>
-  <p class="tagline">Pentatonica minore · box, gradi, note a orecchio · ascolta la tua chitarra</p>
+  <p class="tagline">Pentatoniche e scale · box, gradi, note a orecchio · ascolta la tua chitarra</p>
 </header>
 
 <main>
@@ -32,7 +32,19 @@
       <span class="timer-text" id="timerText"></span>
     </div>
 
+    <div class="toggles">
+      <label><input type="checkbox" id="showBox" checked> Mostra il manico</label>
+      <label><input type="checkbox" id="showTuner"> Mostra l’accordatore</label>
+    </div>
+
     <div class="fretboard" id="fretboard"></div>
+
+    <div class="tuner" id="tuner" hidden>
+      <div class="tuner-note" id="tunerNote">–</div>
+      <div class="tuner-info" id="tunerInfo">Premi Avvia e suona una corda</div>
+      <div class="tuner-scale"><i class="tuner-zero"></i><i class="tuner-needle" id="tunerNeedle"></i></div>
+      <div class="tuner-ends"><span>bassa −50</span><span>+50 alta</span></div>
+    </div>
 
     <div class="level"><i id="level"></i></div>
     <div class="err" id="err"></div>
@@ -46,8 +58,17 @@
     <fieldset id="settingsSet">
 
       <div class="row">
-        <label for="key">Tonalità (minore)</label>
+        <label for="key">Tonalità</label>
         <select id="key"></select>
+      </div>
+      <div class="row">
+        <label for="scale">Scala</label>
+        <select id="scale">
+          <option value="minpent" selected>Pentatonica minore</option>
+          <option value="majpent">Pentatonica maggiore</option>
+          <option value="minor">Scala minore naturale</option>
+          <option value="major">Scala maggiore</option>
+        </select>
       </div>
 
       <div class="row">
@@ -62,12 +83,12 @@
 
       <!-- Modalità 1: box -->
       <div class="cfg" id="cfgBox">
-        <div class="row"><label for="boxSeconds">Secondi per ogni box</label>
+        <div class="row"><label for="boxSeconds" id="lblBoxSeconds">Secondi per ogni box</label>
           <input type="number" id="boxSeconds" value="30" min="5" max="300" step="5"></div>
-        <div class="row"><label for="boxOrder">Ordine dei box</label>
+        <div class="row"><label for="boxOrder">Ordine</label>
           <select id="boxOrder">
-            <option value="seq">1 → 2 → 3 → 4 → 5 (poi ricomincia)</option>
-            <option value="pingpong">Avanti e indietro (1…5…1)</option>
+            <option value="seq" id="optSeq">1 → 2 → 3 → 4 → 5 (poi ricomincia)</option>
+            <option value="pingpong" id="optPing">Avanti e indietro (1…5…1)</option>
             <option value="random">Casuale</option>
           </select></div>
         <div class="row"><label for="challengeFreq">Sfida “torna alla fondamentale”</label>
@@ -76,6 +97,11 @@
             <option value="0.3" selected>Ogni tanto</option>
             <option value="0.6">Spesso</option>
             <option value="1">Ad ogni box</option>
+          </select></div>
+        <div class="row"><label for="challengeTarget">Cosa chiedere nella sfida</label>
+          <select id="challengeTarget">
+            <option value="root" selected>Solo la fondamentale</option>
+            <option value="any">Fondamentale e gradi della scala</option>
           </select></div>
         <div class="row"><label for="challengeSeconds">Tempo per la sfida (s)</label>
           <input type="number" id="challengeSeconds" value="6" min="2" max="30"></div>
@@ -93,13 +119,8 @@
           </select></div>
         <div class="row"><label for="degPerNote">Secondi per nota</label>
           <input type="number" id="degPerNote" value="4" min="1" max="20" step="0.5"></div>
-        <div class="row"><label for="degBox">Box di riferimento</label>
-          <select id="degBox">
-            <option value="none">Nessuno (tutto il manico)</option>
-            <option value="random">Casuale ad ogni round</option>
-            <option value="0">Box 1</option><option value="1">Box 2</option><option value="2">Box 3</option>
-            <option value="3">Box 4</option><option value="4">Box 5</option>
-          </select></div>
+        <div class="row"><label for="degBox" id="lblDegBox">Box di riferimento</label>
+          <select id="degBox"></select></div>
         <div class="row check"><input type="checkbox" id="degNames" checked><label for="degNames">Mostra il nome della nota (togli la spunta per più difficoltà)</label></div>
       </div>
 
@@ -114,13 +135,8 @@
           </select></div>
         <div class="row"><label for="findPerNote">Secondi per nota</label>
           <input type="number" id="findPerNote" value="8" min="2" max="30" step="1"></div>
-        <div class="row"><label for="findBox">Box</label>
-          <select id="findBox">
-            <option value="random" selected>Casuale ad ogni round</option>
-            <option value="none">Nessuno (tutto il manico)</option>
-            <option value="0">Box 1</option><option value="1">Box 2</option><option value="2">Box 3</option>
-            <option value="3">Box 4</option><option value="4">Box 5</option>
-          </select></div>
+        <div class="row"><label for="findBox" id="lblFindBox">Box</label>
+          <select id="findBox"></select></div>
         <div class="row check"><input type="checkbox" id="findShowBox"><label for="findShowBox">Mostra il diagramma del box durante il round (più facile)</label></div>
         <div class="row check"><input type="checkbox" id="findShowDeg"><label for="findShowDeg">Mostra anche il grado (1°, ♭3°…)</label></div>
       </div>
@@ -144,8 +160,8 @@
           </select></div>
         <div class="row"><label for="earPool">Gradi possibili</label>
           <select id="earPool">
-            <option value="all" selected>Tutti e 5 (1, ♭3, 4, 5, ♭7)</option>
-            <option value="easy">Solo 1, 4, 5 (facile)</option>
+            <option value="all" id="optEarAll" selected>Tutti i gradi</option>
+            <option value="easy" id="optEarEasy">Solo i gradi facili</option>
           </select></div>
       </div>
 
@@ -172,12 +188,18 @@
           <option value="50">Larga (nota più vicina)</option>
         </select></div>
       <div class="row check"><input type="checkbox" id="strict"><label for="strict">Controlla anche l’ottava nel box (sperimentale: la nota deve essere proprio una di quelle del box)</label></div>
+      <div class="row"><label for="sens">Sensibilità del microfono</label>
+        <select id="sens">
+          <option value="0.003">Alta (microfono lontano, iPad)</option>
+          <option value="0.008" selected>Normale (ingresso diretto)</option>
+          <option value="0.02">Bassa (ambiente rumoroso)</option>
+        </select></div>
       <div class="row"><label for="dev">Ingresso audio</label>
         <select id="dev"><option value="">Predefinito</option></select></div>
     </fieldset>
 
     <div class="boxes-explore">
-      <span>Esplora i box:</span>
+      <span id="exploreLabel">Esplora i box:</span>
       <div id="boxbtns"></div>
     </div>
   </section>

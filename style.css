@@ -126,3 +126,18 @@ tr.weak td { color: var(--warn); }
   .row.check { flex-direction: row; align-items: center; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---------- Mostra/nascondi ---------- */
+.toggles { display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; margin-top: 14px; font-size: 14px; color: var(--mute); }
+.toggles label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.fretboard[hidden], .tuner[hidden] { display: none; }
+.fb-caption { margin: 8px 0 0; text-align: center; font-size: 13px; line-height: 1.5; color: var(--mute); font-variant-numeric: tabular-nums; }
+
+/* ---------- Accordatore ---------- */
+.tuner { margin-top: 14px; padding: 14px; border-radius: 12px; background: var(--card2); text-align: center; }
+.tuner-note { font-size: 42px; font-weight: 700; line-height: 1.1; }
+.tuner-info { font-size: 14px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.tuner-scale { position: relative; height: 36px; margin-top: 10px; border-bottom: 2px solid #3a3f48; }
+.tuner-zero { position: absolute; left: 50%; bottom: 0; width: 3px; height: 36px; margin-left: -1.5px; background: var(--ok); opacity: .5; }
+.tuner-needle { position: absolute; left: 50%; bottom: 0; width: 4px; height: 30px; margin-left: -2px; border-radius: 2px; background: var(--fg); transition: left .12s linear; }
+.tuner-ends { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; color: var(--mute); }
